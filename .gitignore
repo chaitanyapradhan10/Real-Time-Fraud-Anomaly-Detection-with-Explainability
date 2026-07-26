@@ -1,0 +1,50 @@
+# Data files — never commit
+data/raw/
+data/processed/
+*.csv
+*.parquet
+*.feather
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Notebooks checkpoints
+.ipynb_checkpoints/
+notebooks/.ipynb_checkpoints/
+
+# Environment
+.env
+
+# Model artifacts (large binaries — store in DVC or S3 for production)
+models/saved_models/*.pkl
+models/saved_models/*.joblib
+models/saved_models/*.json
+!models/saved_models/.gitkeep
+
+# MLflow
+mlruns/
+mlartifacts/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+*.log

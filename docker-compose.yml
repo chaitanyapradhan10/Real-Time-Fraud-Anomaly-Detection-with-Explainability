@@ -1,0 +1,101 @@
+
+services:
+  # ─── Infrastructure ──────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-frauduser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fraudpass}
+      POSTGRES_DB: ${POSTGRES_DB:-frauddb}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-frauduser}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.12.2
+    command: >
+      mlflow server
+      --backend-store-uri sqlite:///mlflow.db
+      --default-artifact-root /mlartifacts
+      --host 0.0.0.0
+      --port 5000
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow_data:/mlartifacts
+
+  # ─── Application Services ─────────────────────────────────────────────────
+  simulator:
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+    depends_on:
+      redis:
+        condition: service_healthy
+    env_file: .env
+    volumes:
+      - ./data:/app/data:ro
+      - ./models/saved_models:/app/saved_models:ro
+    restart: on-failure
+
+  scoring_service:
+    build:
+      context: .
+      dockerfile: scoring_service/Dockerfile
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      - POSTGRES_HOST=postgres
+      - REDIS_HOST=redis
+      - XGB_MODEL_PATH=/app/models/saved_models/xgboost_model.pkl
+      - IF_MODEL_PATH=/app/models/saved_models/isolation_forest.pkl
+    volumes:
+      - ./models/saved_models:/app/models/saved_models:ro
+    restart: on-failure
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    depends_on:
+      scoring_service:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8501:8501"
+    env_file: .env
+    environment:
+      - SCORING_SERVICE_URL=http://scoring_service:8000
+    restart: on-failure
+
+volumes:
+  pgdata:
+  mlflow_data:
